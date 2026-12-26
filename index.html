@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XOXO Game</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --card: #ffffff;
+      --text: #2b2b2b;
+      --shadow: rgba(0, 0, 0, 0.08);
+      --x: #e4572e;
+      --o: #2e86ab;
+      --highlight: #ffe9a8;
+      --btn: #2b2b2b;
+      --btn-text: #ffffff;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1d22;
+        --card: #25282f;
+        --text: #f0f0f0;
+        --shadow: rgba(0, 0, 0, 0.4);
+        --highlight: #4a4123;
+        --btn: #f0f0f0;
+        --btn-text: #1b1d22;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2.4rem;
+      letter-spacing: 6px;
+    }
+
+    .status {
+      min-height: 1.6em;
+      margin-bottom: 16px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .scores {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .score {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px 18px;
+      min-width: 90px;
+      text-align: center;
+      box-shadow: 0 2px 6px var(--shadow);
+    }
+
+    .score span {
+      display: block;
+      font-size: 0.8rem;
+      opacity: 0.7;
+    }
+
+    .score strong {
+      font-size: 1.4rem;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 100px);
+      gap: 10px;
+    }
+
+    .cell {
+      width: 100px;
+      height: 100px;
+      border: none;
+      border-radius: 14px;
+      background: var(--card);
+      box-shadow: 0 2px 6px var(--shadow);
+      font-family: inherit;
+      font-size: 3rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+
+    .cell:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+
+    .cell:disabled {
+      cursor: default;
+    }
+
+    .cell.x { color: var(--x); }
+    .cell.o { color: var(--o); }
+    .cell.win { background: var(--highlight); }
+
+    .controls {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: var(--btn);
+      color: var(--btn-text);
+      cursor: pointer;
+      opacity: 0.9;
+    }
+
+    .btn:hover { opacity: 1; }
+
+    .btn.active {
+      opacity: 1;
+      box-shadow: 0 0 0 3px var(--o);
+    }
+
+    @media (max-width: 400px) {
+      .board { grid-template-columns: repeat(3, 85px); }
+      .cell { width: 85px; height: 85px; font-size: 2.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <h1>XOXO</h1>
+  <div class="status" id="status"></div>
+
+  <div class="scores">
+    <div class="score"><span>Player X</span><strong id="scoreX">0</strong></div>
+    <div class="score"><span>Draws</span><strong id="scoreDraw">0</strong></div>
+    <div class="score"><span>Player O</span><strong id="scoreO">0</strong></div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="controls">
+    <button class="btn active" id="modeTwo">Two Players</button>
+    <button class="btn" id="modeCpu">vs Computer</button>
+    <button class="btn" id="newRound">New Round</button>
+    <button class="btn" id="resetScores">Reset Scores</button>
+  </div>
+
+  <script>
+    const WINS = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const scoreEls = { X: document.getElementById("scoreX"), O: document.getElementById("scoreO"), draw: document.getElementById("scoreDraw") };
+    const modeTwoBtn = document.getElementById("modeTwo");
+    const modeCpuBtn = document.getElementById("modeCpu");
+
+    let board, current, nextStarter, gameOver, vsComputer, scores, cells, cpuTimer;
+
+    function createBoard() {
+      boardEl.innerHTML = "";
+      cells = [];
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        cell.addEventListener("click", () => handleClick(i));
+        boardEl.appendChild(cell);
+        cells.push(cell);
+      }
+    }
+
+    function winnerOf(b) {
+      for (const line of WINS) {
+        const [a, c, d] = line;
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) {
+          return { player: b[a], line };
+        }
+      }
+      return null;
+    }
+
+    function render() {
+      cells.forEach((cell, i) => {
+        const v = board[i];
+        cell.textContent = v;
+        cell.className = "cell" + (v ? " " + v.toLowerCase() : "");
+        cell.disabled = !!v || gameOver || (vsComputer && current === "O");
+      });
+      scoreEls.X.textContent = scores.X;
+      scoreEls.O.textContent = scores.O;
+      scoreEls.draw.textContent = scores.draw;
+      updateStatus();
+    }
+
+    function updateStatus() {
+      if (gameOver) return;
+      const label = vsComputer && current === "O" ? "Computer (O) is thinking…" : `Player ${current}'s turn`;
+      statusEl.textContent = label;
+    }
+
+    function newRound() {
+      clearTimeout(cpuTimer);
+      board = Array(9).fill("");
+      current = nextStarter;
+      nextStarter = nextStarter === "X" ? "O" : "X";
+      gameOver = false;
+      render();
+      maybeComputerMove();
+    }
+
+    function handleClick(i) {
+      if (gameOver || board[i]) return;
+      if (vsComputer && current === "O") return;
+      makeMove(i);
+      maybeComputerMove();
+    }
+
+    function makeMove(i) {
+      board[i] = current;
+      const win = winnerOf(board);
+
+      if (win) {
+        gameOver = true;
+        scores[win.player]++;
+        win.line.forEach(idx => cells[idx].classList.add("win"));
+        statusEl.textContent = vsComputer && win.player === "O"
+          ? "Computer (O) wins!"
+          : `Player ${win.player} wins!`;
+      } else if (board.every(Boolean)) {
+        gameOver = true;
+        scores.draw++;
+        statusEl.textContent = "It's a draw!";
+      } else {
+        current = current === "X" ? "O" : "X";
+      }
+      render();
+    }
+
+    function maybeComputerMove() {
+      if (gameOver || !vsComputer || current !== "O") return;
+      cpuTimer = setTimeout(() => {
+        if (gameOver || current !== "O") return;
+        makeMove(bestMove(board));
+        render();
+      }, 400);
+    }
+
+    // Minimax: O (computer) maximizes, X (human) minimizes
+    function minimax(b, depth, isComputerTurn) {
+      const win = winnerOf(b);
+      if (win) return win.player === "O" ? 10 - depth : depth - 10;
+      if (b.every(Boolean)) return 0;
+
+      let best = isComputerTurn ? -Infinity : Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (b[i]) continue;
+        b[i] = isComputerTurn ? "O" : "X";
+        const score = minimax(b, depth + 1, !isComputerTurn);
+        b[i] = "";
+        best = isComputerTurn ? Math.max(best, score) : Math.min(best, score);
+      }
+      return best;
+    }
+
+    function bestMove(b) {
+      let bestScore = -Infinity;
+      let move = -1;
+      for (let i = 0; i < 9; i++) {
+        if (b[i]) continue;
+        b[i] = "O";
+        const score = minimax(b, 0, false);
+        b[i] = "";
+        if (score > bestScore) {
+          bestScore = score;
+          move = i;
+        }
+      }
+      return move;
+    }
+
+    function setMode(computer) {
+      vsComputer = computer;
+      modeTwoBtn.classList.toggle("active", !computer);
+      modeCpuBtn.classList.toggle("active", computer);
+      scores = { X: 0, O: 0, draw: 0 };
+      nextStarter = "X";
+      newRound();
+    }
+
+    modeTwoBtn.addEventListener("click", () => setMode(false));
+    modeCpuBtn.addEventListener("click", () => setMode(true));
+    document.getElementById("newRound").addEventListener("click", newRound);
+    document.getElementById("resetScores").addEventListener("click", () => {
+      scores = { X: 0, O: 0, draw: 0 };
+      newRound();
+    });
+
+    createBoard();
+    scores = { X: 0, O: 0, draw: 0 };
+    vsComputer = false;
+    nextStarter = "X";
+    newRound();
+  </script>
+</body>
+</html>
